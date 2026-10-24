@@ -4,8 +4,16 @@ import type { SceneView } from "./renderer"
 
 export type DirectorInput = {
   auto: boolean
+  /** Automix is running: scenes change fast and on the beat. */
+  automix: boolean
   drop: boolean
   phrase: boolean
+  /** A new bar started. */
+  bar: boolean
+  /** The lead deck changed (Automix handed over to the next track). */
+  handover: boolean
+  /** One beat at the current tempo, for beat-length fades. */
+  beatSeconds: number
   /** Progress of a running engine (Automix) transition, null when none runs. */
   transition: number | null
   /** Energy 1–10 of the track coming in during a transition. */
@@ -33,10 +41,18 @@ const smoothstep = (from: number, to: number, value: number) => {
   return t * t * (3 - 2 * t)
 }
 
+/** Bars between scene changes while Automix runs. */
+export const AUTOMIX_BARS = 8
+/** A drop cuts almost instantly, landing on the kick. */
+const CUT_SECONDS = 0.06
+
 /**
- * Decides which scene shows and how scenes hand over. During an Automix
- * transition the dissolve follows the mix itself, so the new scene grows in
- * exactly as the new track does; picks, drops and phrases fade on a timer.
+ * Decides which scene shows and how scenes hand over.
+ *
+ * - While Automix runs, scenes change fast and on the beat: a one-beat fade
+ *   every 8 bars and on each handover, and a hard cut on every drop.
+ * - Otherwise, during an engine transition the dissolve follows the mix
+ *   itself, and drops and phrases fade on a timer.
  */
 export class SceneDirector {
   readonly view: SceneView
@@ -45,6 +61,7 @@ export class SceneDirector {
   /** A pick during a transition holds until that transition ends. */
   private skipTransition = false
   private phrases = 0
+  private bars = 0
 
   constructor(
     scene: number,
@@ -67,7 +84,33 @@ export class SceneDirector {
   update(dt: number, input: DirectorInput) {
     const view = this.view
     if (input.transition === null) this.skipTransition = false
-    if (input.auto && input.transition !== null && !this.skipTransition) {
+    if (input.auto && input.automix) {
+      this.following = false
+      const beat = Math.max(0.15, input.beatSeconds)
+      if (input.drop) {
+        this.bars = 0
+        this.fadeTo(
+          suggestScene("intense", this.target, this.random()),
+          CUT_SECONDS
+        )
+      } else if (input.handover) {
+        this.bars = 0
+        this.fadeTo(
+          suggestScene(moodForEnergy(input.energy), this.target, this.random()),
+          beat
+        )
+      } else if (input.bar && ++this.bars >= AUTOMIX_BARS) {
+        this.bars = 0
+        this.fadeTo(
+          suggestScene(moodForEnergy(input.energy), this.target, this.random()),
+          beat
+        )
+      }
+    } else if (
+      input.auto &&
+      input.transition !== null &&
+      !this.skipTransition
+    ) {
       if (!this.following) {
         this.settle()
         this.following = true

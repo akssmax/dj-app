@@ -61,7 +61,9 @@ export class VisualRenderer {
     if (this.lost) return
     this.adapt(interval)
     const gl = this.gl,
-      ratio = Math.min(window.devicePixelRatio || 1, 2) * this.scale,
+      // The canvas may live in the second-screen window, on another display.
+      host = this.canvas.ownerDocument.defaultView ?? window,
+      ratio = Math.min(host.devicePixelRatio || 1, 2) * this.scale,
       width = Math.max(1, Math.round(this.canvas.clientWidth * ratio)),
       height = Math.max(1, Math.round(this.canvas.clientHeight * ratio))
     if (this.canvas.width !== width || this.canvas.height !== height) {

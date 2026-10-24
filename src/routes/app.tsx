@@ -7,6 +7,19 @@ import { useDJ, useEngine } from "@/components/dj/provider"
 import { Icon } from "@/components/dj/icons"
 import { LibraryTransport } from "@/components/dj/library-transport"
 
+// Keeps the second-screen visuals in step with the studio on every tab.
+// Loaded lazily so the shaders stay out of the studio's first paint.
+const VisualOutputBridge = lazy(() =>
+  import("@/components/dj/visual-output").then((module) => ({
+    default: module.VisualOutputBridge,
+  }))
+)
+const bridge = (
+  <Suspense fallback={null}>
+    <VisualOutputBridge />
+  </Suspense>
+)
+
 const Decks = lazy(() => import("@/components/dj/performance-layout"))
 const Visualizer = lazy(() =>
   import("@/components/dj/visualizer").then((module) => ({
@@ -32,6 +45,7 @@ function Studio() {
   if (layout === "visual")
     return (
       <>
+        {bridge}
         <Suspense
           fallback={
             <p className="muted" role="status">
@@ -46,6 +60,7 @@ function Studio() {
     )
   return (
     <>
+      {bridge}
       {error && (
         <div className="engine-error" role="alert">
           <Icon name="info" />

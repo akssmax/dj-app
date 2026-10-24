@@ -46,7 +46,16 @@ export type VisualFrame = {
 }
 
 /** One-frame events for the scene director. */
-export type VisualEvents = { drop: boolean; phrase: boolean }
+export type VisualEvents = {
+  drop: boolean
+  phrase: boolean
+  /** A new bar started on the lead deck's grid. */
+  bar: boolean
+  /** The lead deck changed: Automix (or the crossfader) handed over. */
+  handover: boolean
+  /** Length of one beat at the lead deck's tempo and pitch. */
+  beatSeconds: number
+}
 
 /** Average of `bins` between two frequencies, 0–1. */
 export function bandLevel(
@@ -100,6 +109,8 @@ export class VisualDriver {
   private bassSlow = 0
   private idleBeats = 0
   private lastPhrase = -1
+  private lastBar = -1
+  private lastLead: DeckId | undefined
   private lastSection: SectionLabel | null = null
   private target = new Float32Array(12)
   private deckColors = { A: new Float32Array(12), B: new Float32Array(12) }
@@ -133,7 +144,13 @@ export class VisualDriver {
   update(dt: number): VisualEvents {
     const frame = this.frame,
       state = this.engine.getSnapshot(),
-      events = { drop: false, phrase: false }
+      events: VisualEvents = {
+        drop: false,
+        phrase: false,
+        bar: false,
+        handover: false,
+        beatSeconds: 0.5,
+      }
     const decks = (["A", "B"] as DeckId[]).filter(
       (id) => state[id].playing && state[id].track
     )
@@ -195,10 +212,21 @@ export class VisualDriver {
       Math.max(Math.exp(-fraction * 6) * strength, track?.bpm ? 0 : onset)
     )
     frame.bar = (((beats / 4) % 1) + 1) % 1
-    const phrase = Math.floor(beats / 64)
-    if (lead && this.lastPhrase >= 0 && phrase !== this.lastPhrase)
-      events.phrase = true
+    if (lead && track?.bpm)
+      events.beatSeconds = 60 / (track.bpm * (state[lead].rate || 1))
+    const phrase = Math.floor(beats / 64),
+      bar = Math.floor(beats / 4)
+    // A handover jumps to the new deck's grid: report it once and restart
+    // bar and phrase counting there instead of firing spurious changes.
+    if (lead && this.lastLead && lead !== this.lastLead) events.handover = true
+    else {
+      if (lead && this.lastPhrase >= 0 && phrase !== this.lastPhrase)
+        events.phrase = true
+      if (lead && this.lastBar >= 0 && bar !== this.lastBar) events.bar = true
+    }
+    this.lastLead = lead
     this.lastPhrase = lead ? phrase : -1
+    this.lastBar = lead ? bar : -1
 
     frame.energy = follow(frame.energy, energy, 1.5, dt)
     if (events.drop) frame.flash = 1

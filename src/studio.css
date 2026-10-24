@@ -2266,3 +2266,25 @@ html .mixer .controller-controls {
   color: rgb(255 255 255 / 70%);
   white-space: nowrap;
 }
+
+/* Second-screen visuals: a stop control on every tab while the output runs. */
+.visual-output-pill {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--border));
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  color: var(--foreground);
+  font-size: 13px;
+  box-shadow: 0 10px 30px -12px var(--shadow);
+  backdrop-filter: blur(12px);
+}
+.visual-output-pill svg {
+  color: var(--primary);
+}

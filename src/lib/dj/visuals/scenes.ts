@@ -495,6 +495,323 @@ vec3 scene(vec2 p) {
 }
 `
 
+// Smooth value noise for the organic scenes below.
+const valueNoise = `
+float vn(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y);
+}
+`
+
+const vinyl = `
+vec3 scene(vec2 p) {
+  vec3 c = uPal[0] * 0.25;
+  float r = length(p), a = atan(p.y, p.x), spin = uTime * 3.49, R = 0.88; // 33⅓ rpm
+  if (r < R) {
+    float groove = 0.5 + 0.5 * sin(r * 260.);
+    float sheen = pow(abs(sin(a + 0.8)), 40.) * 0.3 + pow(abs(sin(a + 2.4)), 60.) * 0.18;
+    // Each ring of grooves lights with its band of the spectrum.
+    float bin = clamp((r - 0.3) / (R - 0.3), 0., 1.);
+    float s = texture2D(uSpec, vec2(bin * 0.9 + 0.02, 0.5)).r;
+    c = vec3(0.02 + groove * 0.015) + uPal[1] * sheen * (0.6 + uPulse)
+      + grad(0.3 + bin * 0.6) * s * s * smoothstep(0.28, 0.32, r) * (0.6 + 0.9 * uPulse);
+    if (r < 0.28) {
+      vec2 q = rot(spin) * p;
+      float la = atan(q.y, q.x);
+      c = grad(0.5 + 0.25 * sin(la * 2.)) * (0.7 + 0.4 * uPulse) + uPal[3] * 0.15 * step(0.5, fract(la / 6.2831 * 2.));
+      c *= smoothstep(0.018, 0.026, r);
+    }
+  }
+  return c + uPal[2] * 0.006 / (abs(r - R) + 0.01) * (0.3 + uBass);
+}
+`
+
+const tubes = `
+vec3 scene(vec2 p) {
+  vec3 c = uPal[0] * 0.2;
+  float n = 12., x = (p.x * 0.5 * uRes.y / uRes.x + 0.5) * n, id = floor(x), fx = fract(x) - 0.5, y = p.y * 0.5 + 0.5;
+  float cap = step(0.06, y) * step(y, 0.94);
+  float tube = smoothstep(0.12, 0.04, abs(fx)) * cap, glow = 0.02 / (abs(fx) + 0.02) * 0.15 * cap;
+  // Chase, bounce and spectrum fill, switching about every two bars.
+  float pattern = mod(floor(uTime * 0.267), 3.);
+  float chase = step(0.5, fract(y * 4. - uTravel * 0.8 + id * 0.15));
+  float bounce = smoothstep(0.15, 0., abs(y - (0.5 + 0.42 * sin(uTime * 2. + id * 0.5))));
+  float s = texture2D(uSpec, vec2(clamp(abs(id - n / 2. + 0.5) / n * 1.8, 0., 1.) * 0.9 + 0.02, 0.5)).r;
+  float on = pattern < 0.5 ? chase : pattern < 1.5 ? bounce : step(y, s * 1.05);
+  on = max(on * (0.5 + 0.8 * uPulse), 0.07);
+  vec3 col = cyc(id / n + uTime * 0.05);
+  c += col * (tube * on * 1.5 + glow * on);
+  float floorGlow = step(y, 0.06) * exp(-(0.06 - y) * 30.);
+  return c + col * floorGlow * on * smoothstep(0.3, 0., abs(fx)) * 0.4;
+}
+`
+
+const fire =
+  valueNoise +
+  `
+float fbm(vec2 p) {
+  float v = 0., a = 0.5;
+  for (int i = 0; i < 5; i++) { v += a * vn(p); p *= 2.02; a *= 0.5; }
+  return v;
+}
+vec3 scene(vec2 p) {
+  vec2 q = p + vec2(0., 1.);
+  float n = fbm(vec2(q.x * 2.5, q.y * 2. - uTime * 1.9));
+  // Bass makes the flames taller.
+  float height = 1.1 + 0.5 * uBass + 0.25 * uPulse;
+  float flame = pow(clamp(1. - q.y / height * 1.1 + (n - 0.5) * 1.4 - abs(p.x) * 0.35, 0., 1.), 1.6);
+  vec3 c = grad(flame) * flame * 1.7;
+  vec2 g = vec2(p.x * 12., p.y * 12. - uTime * 3.);
+  c += uPal[3] * step(0.97, hash(floor(g))) * smoothstep(0.25, 0., length(fract(g) - 0.5)) * (0.5 + uHigh);
+  return c + uPal[0] * 0.2;
+}
+`
+
+const rain = `
+vec3 scene(vec2 p) {
+  float cols = 48., x = (p.x + 2.) * cols / 4., id = floor(x), speed = 0.6 + hash(vec2(id, 1.)) * 1.2;
+  float y = p.y * 0.5 + 0.5, head = fract(hash(vec2(id, 3.)) - uTime * speed * 0.25 - uTravel * 0.04);
+  float d = y - head;
+  if (d < 0.) d += 1.;
+  float trail = exp(-d * 6.), rows = cols * 0.55, row = floor(y * rows);
+  vec2 cell = vec2(fract(x), fract(y * rows));
+  // A 3×4 block pattern per cell stands in for glyphs, re-rolled now and then.
+  vec2 sub = floor(cell * vec2(3., 4.));
+  float glyph = step(0.42, hash(sub + vec2(id, row) * 7.13 + floor(uTime * 5. * (0.5 + hash(vec2(id, row)))) * 0.37));
+  float shape = step(0.12, cell.x) * step(cell.x, 0.88) * step(0.1, cell.y) * step(cell.y, 0.9);
+  vec3 c = uPal[0] * 0.25 + grad(0.3 + 0.6 * trail) * trail * glyph * shape * (0.7 + 0.8 * uPulse);
+  return c + uPal[3] * smoothstep(0.025, 0., d) * glyph * shape * 1.3;
+}
+`
+
+const caustics = `
+vec2 hash2(vec2 p) {
+  return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453);
+}
+// Bright, thin edges of drifting cells: light focused by a moving water surface.
+float cells(vec2 q, float t) {
+  q += 0.25 * vec2(sin(q.y * 1.7 + t * 0.6), cos(q.x * 1.5 - t * 0.5));
+  vec2 n = floor(q), f = fract(q);
+  float d1 = 8., d2 = 8.;
+  for (int j = -1; j <= 1; j++)
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      float d = length(g + 0.5 + 0.45 * sin(t * 0.7 + 6.2831 * hash2(n + g)) - f);
+      if (d < d1) { d2 = d1; d1 = d; }
+      else if (d < d2) d2 = d;
+    }
+  return pow(exp(-(d2 - d1) * 9.), 2.5);
+}
+vec3 scene(vec2 p) {
+  float light = (cells(p * 3.2, uTime) + 0.5 * cells(p * 5.1 + 7., uTime * 1.3)) * (0.8 + 0.7 * uBass);
+  vec3 c = grad(0.15 + 0.25 * (p.y * 0.5 + 0.5)) * 0.6;
+  return c + grad(0.65 + 0.3 * min(light, 1.)) * light * 1.3 + uPal[3] * light * uPulse * 0.3;
+}
+`
+
+const lightning = `
+float n1(float x, float s) {
+  float i = floor(x), f = fract(x);
+  return mix(hash(vec2(i, s)), hash(vec2(i + 1., s)), f) - 0.5;
+}
+float bolt(vec2 p, float s, float ang, float len) {
+  p = rot(-ang) * p;
+  if (p.x < 0. || p.x > len) return 0.;
+  float y = (n1(p.x * 6., s) * 0.25 + n1(p.x * 18., s + 1.) * 0.08 + n1(p.x * 50., s + 2.) * 0.025) * smoothstep(0., 0.15, p.x);
+  float d = abs(p.y - y);
+  return (0.004 / (d + 0.004) + smoothstep(0.012, 0., d)) * smoothstep(len, len * 0.7, p.x);
+}
+vec3 scene(vec2 p) {
+  vec3 c = uPal[0] * 0.25;
+  // Six bolts re-strike four times a second; the kick makes them reach further.
+  for (int i = 0; i < 6; i++) {
+    float f = float(i), s = hash(vec2(f, floor(uTime * 4.))) * 100.;
+    float ang = f * 1.047 + hash(vec2(f, s)) * 0.6 + uTime * 0.2;
+    float len = 0.5 + 0.9 * (0.3 + uPulse) * hash(vec2(s, f));
+    c += cyc(f * 0.13 + uTime * 0.05) * bolt(p, s, ang, len) * (0.25 + 1.1 * uPulse);
+  }
+  return c + uPal[3] * 0.08 / (length(p) + 0.05) * (0.4 + uPulse);
+}
+`
+
+const mandala = `
+vec3 scene(vec2 p) {
+  float r = length(p), a = atan(p.y, p.x);
+  vec3 c = uPal[0] * 0.3;
+  // Five rings of petals turning in alternate directions.
+  for (int i = 0; i < 5; i++) {
+    float f = float(i), n = 6. + f * 2., spin = uTime * 0.15 * (mod(f, 2.) * 2. - 1.) + uBar * 0.5;
+    float petal = abs(cos((a + spin) * n * 0.5));
+    float rr = (0.18 + f * 0.15) * (1. + 0.08 * uPulse) * (0.75 + 0.25 * petal);
+    float edge = smoothstep(0.012, 0., abs(r - rr));
+    float fill = smoothstep(rr, rr - 0.03, r) * smoothstep(rr - 0.14, rr - 0.05, r);
+    c += cyc(f * 0.15 + uTime * 0.03) * (edge * 1.2 + fill * 0.25);
+  }
+  return c + uPal[3] * 0.05 / (r + 0.05) * (0.5 + uBass);
+}
+`
+
+const ribbons = `
+vec3 scene(vec2 p) {
+  vec3 c = uPal[0] * 0.3;
+  // Seven satin bands, painted back to front.
+  for (int i = 0; i < 7; i++) {
+    float f = float(i);
+    float y = 0.35 * sin(p.x * (1.1 + f * 0.13) + uTime * (0.4 + f * 0.05) + f)
+      + 0.15 * sin(p.x * 2.7 - uTime * 0.6 + f * 2.) * (0.5 + uMid) + (f - 3.) * 0.12;
+    float d = p.y - y, w = 0.04 + 0.03 * sin(p.x * 2. + f + uTime) + 0.03 * uBass;
+    float band = smoothstep(w, 0., abs(d)), sheen = pow(1. - abs(d) / max(w, 0.001), 3.) * band;
+    c = mix(c, grad(0.3 + f * 0.09) * (0.5 + 0.8 * sheen), band * 0.85);
+    c += uPal[3] * sheen * 0.3 * uPulse;
+  }
+  return c;
+}
+`
+
+const waves = `
+vec3 scene(vec2 p) {
+  float horizon = 0.1;
+  vec3 c = mix(grad(0.35), uPal[0] * 0.6, clamp((p.y - horizon) * 1.4, 0., 1.));
+  float md = length(p - vec2(0.55, 0.55));
+  c += grad(1.) * smoothstep(0.16, 0.15, md) * (0.8 + 0.3 * uPulse) + uPal[3] * 0.015 / (md + 0.02);
+  if (p.y < horizon) {
+    float z = 0.25 / (horizon - p.y + 0.02), w = 0.;
+    for (int i = 0; i < 4; i++) {
+      float f = float(i);
+      w += sin(p.x * z * (1.5 + f * 1.1) + uTime * (0.8 + f * 0.4) + z * f * 0.7) * (0.5 / (f + 1.));
+    }
+    float crest = smoothstep(0.55, 0.95, 0.5 + 0.5 * w);
+    vec3 sea = mix(uPal[0] * 0.5, grad(0.3), 0.3 + 0.3 * sin(z * 2. + uTime));
+    // The moon's path shimmers on the beat.
+    float path = exp(-abs(p.x - 0.55) * (3. + z * 0.3)) * (0.5 + 0.5 * w);
+    c = sea + grad(0.95) * crest * 0.25 / (z * 0.3 + 0.3) * (0.6 + uBass) + grad(1.) * path * 0.5 * (0.6 + 0.6 * uPulse);
+  }
+  return c;
+}
+`
+
+const plankton =
+  valueNoise +
+  `
+vec3 scene(vec2 p) {
+  vec3 c = uPal[0] * 0.35;
+  vec2 q = p * 1.5;
+  float t = uTime * 0.15;
+  vec2 w = vec2(vn(q * 1.3 + t), vn(q * 1.3 - t + 5.)) - 0.5;
+  q += w * 1.2;
+  // Glowing specks drift on the current; the brightest flare on the kick.
+  vec2 g = q * 14., id = floor(g), f = fract(g) - 0.5;
+  float h = hash(id), d = length(f - (vec2(hash(id + 1.7), hash(id + 3.1)) - 0.5) * 0.6);
+  float twinkle = 0.5 + 0.5 * sin(uTime * 3. * h + h * 30.);
+  float glow = step(0.55, h) * (0.02 / (d * d + 0.02)) * 0.08 * (0.4 + twinkle) * (0.5 + 1.2 * uPulse * step(0.8, h) + uBass * 0.5);
+  c += cyc(h * 0.5 + uTime * 0.03) * glow;
+  return c + grad(0.8) * smoothstep(0.03, 0., abs(p.y + 0.2 + 0.15 * sin(p.x * 2. + uTime) + w.x * 0.3)) * 0.4 * (0.4 + uMid);
+}
+`
+
+const nebula =
+  valueNoise +
+  `
+float fbm(vec2 p) {
+  float v = 0., a = 0.5;
+  for (int i = 0; i < 6; i++) { v += a * vn(p); p *= 2.03; a *= 0.5; }
+  return v;
+}
+vec3 scene(vec2 p) {
+  p = rot(uTime * 0.02) * p * (1. - 0.05 * uPulse);
+  float t = uTime * 0.05;
+  vec2 q = vec2(fbm(p * 1.5 + t), fbm(p * 1.5 - t + 3.));
+  float n = fbm(p * 2. + q * 1.8 + vec2(t * 2., 0.));
+  vec3 c = uPal[0] * 0.3 + grad(n * n * 1.6) * n * 1.4 * (0.8 + 0.4 * uBass) + cyc(q.x + t) * q.y * 0.3;
+  vec2 g = p * 30.;
+  float h = hash(floor(g));
+  return c + vec3(1.) * step(0.97, h) * smoothstep(0.08, 0., length(fract(g) - 0.5)) * (0.5 + 0.5 * sin(uTime * 3. + h * 40.)) * (0.6 + uHigh);
+}
+`
+
+const planet = `
+vec3 scene(vec2 p) {
+  vec3 c = uPal[0] * 0.25;
+  vec2 g = p * 28.;
+  c += vec3(0.7) * step(0.98, hash(floor(g))) * smoothstep(0.1, 0., length(fract(g) - 0.5));
+  vec2 q = rot(-0.25) * p;
+  float R = 0.42 * (1. + 0.04 * uPulse), rr = length(vec2(q.x, q.y / 0.32));
+  // The rings glow with the spectrum, inner to outer.
+  float ring = smoothstep(0.62, 0.66, rr) * smoothstep(0.98, 0.94, rr), bands = 0.6 + 0.4 * sin(rr * 90.);
+  float s = texture2D(uSpec, vec2(clamp((rr - 0.62) / 0.36, 0., 1.) * 0.9 + 0.02, 0.5)).r;
+  vec3 ringC = grad(0.5 + 0.4 * (rr - 0.62)) * ring * bands * (0.5 + 0.9 * s);
+  float d = length(q), inside = smoothstep(R, R - 0.006, d);
+  vec3 body = vec3(0.);
+  if (d < R) {
+    vec3 n = vec3(q, sqrt(R * R - d * d)) / R;
+    float lit = clamp(dot(n, normalize(vec3(-0.6, 0.5, 0.6))), 0., 1.);
+    float stripes = 0.5 + 0.5 * sin(n.y * 18. + sin(n.x * 4. + uTime * 0.3) * 1.5);
+    body = grad(0.25 + 0.45 * stripes) * (0.12 + lit * 1.1);
+  }
+  // Back half of the rings, then the planet, then the front half.
+  float behind = step(0., q.y);
+  c += ringC * behind * (1. - inside);
+  c = mix(c, body, inside);
+  c += ringC * (1. - behind);
+  return c + uPal[2] * 0.004 / (abs(d - R) + 0.01) * (0.3 + uBass);
+}
+`
+
+const blackhole = `
+vec3 scene(vec2 p) {
+  float r = length(p);
+  vec3 c = uPal[0] * 0.15;
+  // Stars behind bend around the hole.
+  vec2 g = p * (1. + 0.08 / (r * r + 0.02)) * 25.;
+  c += vec3(0.8) * step(0.975, hash(floor(g))) * smoothstep(0.1, 0., length(fract(g) - 0.5));
+  vec2 dq = vec2(p.x, p.y / 0.28);
+  float dr = length(dq), da = atan(dq.y, dq.x);
+  float disk = smoothstep(0.32, 0.4, dr) * smoothstep(1.3, 0.6, dr);
+  float swirl = 0.5 + 0.5 * sin(da * 3. - log(dr) * 8. + uTime * 2.5 + uTravel);
+  vec3 dc = grad(0.4 + 0.6 * swirl * (1.2 - dr * 0.6)) * disk * (0.6 + 0.8 * swirl) * (0.8 + 0.6 * uBass) * (0.7 + 0.5 * (-p.x));
+  float halo = smoothstep(0.05, 0., abs(r - 0.36 - 0.02 * uPulse));
+  c += dc + grad(0.9) * halo * (0.6 + 1.4 * uPulse);
+  return c * (1. - smoothstep(0.3, 0.29, r) * 0.97);
+}
+`
+
+const disco = `
+vec3 scene(vec2 p) {
+  vec3 c = uPal[0] * 0.3;
+  // Light specks sweep the room as the ball turns.
+  vec2 g = rot(uTime * 0.3) * p * 9., id = floor(g), f = fract(g) - 0.5;
+  float h = hash(id);
+  c += cyc(h + uTime * 0.05) * step(0.55, h) * smoothstep(0.18, 0.05, length(f * vec2(1., 1.6))) * (0.5 + uPulse) * 0.8;
+  vec2 bp = p - vec2(0., 0.2);
+  float R = 0.42, d = length(bp);
+  if (d < R) {
+    vec3 n = vec3(bp, sqrt(R * R - d * d)) / R;
+    vec2 tile = vec2((atan(n.z, n.x) + uTime * 0.6) * 10., asin(n.y) * 9.), tf = fract(tile);
+    float th = hash(floor(tile)), edges = step(0.08, tf.x) * step(0.08, tf.y);
+    float shade = 0.25 + 0.75 * clamp(dot(n, normalize(vec3(-0.4, 0.6, 0.7))), 0., 1.);
+    c = grad(0.35 + 0.4 * th) * shade * edges * 0.9 + uPal[3] * pow(th, 12.) * (0.5 + 2. * uPulse) * edges * 1.5 + vec3(0.02) * (1. - edges);
+  }
+  return c + uPal[3] * 0.25 * smoothstep(0.004, 0., abs(p.x)) * step(0.62, p.y);
+}
+`
+
+const hifi = `
+vec3 scene(vec2 p) {
+  vec3 c = uPal[0] * 0.25;
+  float x = p.x * 0.5 * uRes.y / uRes.x + 0.5, y = p.y * 0.5 + 0.5, bands = 20., id = floor(x * bands), fx = fract(x * bands);
+  float s = texture2D(uSpec, vec2((id + 0.5) / bands * 0.9 + 0.02, 0.5)).r;
+  float segs = 16., seg = floor(y * segs * 1.25 - 2.), sy = fract(y * segs * 1.25);
+  float lit = step(seg + 0.5, s * segs);
+  float peak = step(abs(seg - floor(s * segs + 1. + 1.5 * (0.5 + 0.5 * sin(uTime + id)))), 0.5);
+  float box = step(0.12, fx) * step(fx, 0.88) * step(0.15, sy) * step(sy, 0.85) * step(0., seg) * step(seg, segs - 1.);
+  // Classic hi-fi meter: palette at the bottom, amber then red at the top.
+  vec3 col = seg > segs * 0.8 ? vec3(1., 0.22, 0.12) : seg > segs * 0.6 ? vec3(1., 0.75, 0.15) : grad(0.65);
+  c += col * box * (lit * (0.9 + 0.4 * uPulse) + 0.07) + col * box * peak * (1. - lit) * 0.8;
+  return c + uPal[3] * smoothstep(0.004, 0., abs(y - 0.1)) * 0.2;
+}
+`
+
 export type SceneMood = "calm" | "driving" | "intense"
 
 export const scenes = [
@@ -520,6 +837,21 @@ export const scenes = [
   { id: "led", name: "LED wall", mood: "intense", glsl: led },
   { id: "globe", name: "Dot globe", mood: "driving", glsl: globe },
   { id: "scope", name: "Oscilloscope", mood: "calm", glsl: scope },
+  { id: "vinyl", name: "Vinyl", mood: "driving", glsl: vinyl },
+  { id: "tubes", name: "Light tubes", mood: "intense", glsl: tubes },
+  { id: "fire", name: "Fire", mood: "intense", glsl: fire },
+  { id: "rain", name: "Digital rain", mood: "driving", glsl: rain },
+  { id: "caustics", name: "Caustics", mood: "calm", glsl: caustics },
+  { id: "lightning", name: "Lightning", mood: "intense", glsl: lightning },
+  { id: "mandala", name: "Mandala", mood: "calm", glsl: mandala },
+  { id: "ribbons", name: "Silk ribbons", mood: "calm", glsl: ribbons },
+  { id: "waves", name: "Moonlit waves", mood: "calm", glsl: waves },
+  { id: "plankton", name: "Bioluminescence", mood: "calm", glsl: plankton },
+  { id: "nebula", name: "Nebula", mood: "calm", glsl: nebula },
+  { id: "planet", name: "Ringed planet", mood: "driving", glsl: planet },
+  { id: "blackhole", name: "Black hole", mood: "intense", glsl: blackhole },
+  { id: "disco", name: "Disco ball", mood: "driving", glsl: disco },
+  { id: "hifi", name: "Hi-fi EQ", mood: "driving", glsl: hifi },
 ].map((scene) => ({ ...scene, source: header + scene.glsl + main })) as {
   id: string
   name: string
