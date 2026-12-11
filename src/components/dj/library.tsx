@@ -28,6 +28,7 @@ import type { Track, EnergyRating } from "@/lib/dj/types"
 import { useDJ, useEngine } from "./provider"
 import { Artwork } from "./waveform"
 import { FolderBrowser } from "./folder-browser"
+import { SpotifyMissing } from "./spotify-import"
 import { Icon } from "./icons"
 import { formatTime } from "@/lib/dj/tracks"
 import { outgoingDeck, planningRate } from "@/lib/dj/engine"
@@ -504,6 +505,14 @@ export function Library() {
               </div>
             )}
           </div>
+          {(() => {
+            const collection = database.collections.find(
+              (c) => `collection:${c.id}` === libraryTab && c.spotify
+            )
+            return collection ? (
+              <SpotifyMissing key={collection.id} collection={collection} />
+            ) : null
+          })()}
           {libraryAnalysis.activeId && (
             <div className="library-analysis-status" role="status">
               <span>

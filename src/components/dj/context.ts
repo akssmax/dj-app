@@ -15,6 +15,7 @@ import type {
 import type { StudioLayout, ThemeId } from "@/lib/dj/themes"
 import type { MidiActivity } from "@/lib/dj/midi-activity"
 import type { AutomixState } from "@/lib/dj/automix-session"
+import type { SpotifyTrack } from "@/lib/dj/spotify"
 
 export type DJContextValue = {
   engine: DJEngine | null
@@ -88,6 +89,13 @@ export type DJContextValue = {
   createPlaylist: (name: string, trackIds: string[]) => void
   createSmartCrate: (name: string, query: string) => void
   addToPlaylist: (playlistId: string, trackIds: string[]) => void
+  /** Saves a Spotify playlist as a playlist of the matching tracks here. */
+  importSpotifyPlaylist: (
+    source: { id: string; name: string },
+    tracks: SpotifyTrack[]
+  ) => { collectionId: string; matched: number; total: number } | null
+  /** Looks for a Spotify playlist's missing tracks again; returns how many. */
+  rematchSpotifyPlaylist: (collectionId: string) => number
   midi: {
     connected: boolean
     name: string

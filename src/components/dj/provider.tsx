@@ -70,6 +70,10 @@ import { useLibraryAnalysis } from "./use-library-analysis"
 import { useStemQueue } from "./use-stem-queue"
 import { camelotKeys } from "@/lib/dj/key"
 import { installLevelerDebug } from "@/lib/dj/leveler-sim"
+import {
+  applySpotifyImport,
+  rematchSpotifyPlaylist,
+} from "@/lib/dj/spotify-playlist"
 
 export { useDJ }
 
@@ -658,6 +662,7 @@ export function DJProvider({ children }: { children: ReactNode }) {
           file,
           duration: metadata.format.duration ?? 0,
           bpm: metadata.common.bpm ?? null,
+          isrc: metadata.common.isrc?.[0]?.toUpperCase(),
           key: null,
           camelot: null,
           energy: null,
@@ -1208,6 +1213,35 @@ export function DJProvider({ children }: { children: ReactNode }) {
             : collection
         ),
       })),
+    importSpotifyPlaylist: (source, spotifyTracks) => {
+      // update() skips the change while the library is still loading.
+      const out: { result?: ReturnType<typeof applySpotifyImport> } = {}
+      update((db) => {
+        const result = applySpotifyImport(db, source, spotifyTracks)
+        out.result = result
+        return {
+          ...result.db,
+          session: {
+            ...result.db.session,
+            libraryTab: `collection:${result.collectionId}`,
+          },
+        }
+      })
+      if (!out.result) return null
+      setLibraryQuery("")
+      setLibraryGenre("all")
+      const { collectionId, matched, total } = out.result
+      return { collectionId, matched, total }
+    },
+    rematchSpotifyPlaylist: (collectionId) => {
+      let found = 0
+      update((db) => {
+        const result = rematchSpotifyPlaylist(db, collectionId)
+        found = result.found
+        return found ? result.db : db
+      })
+      return found
+    },
     createPlaylist: (name, trackIds) => {
       const id = crypto.randomUUID()
       update((db) => ({

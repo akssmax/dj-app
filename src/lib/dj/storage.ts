@@ -7,6 +7,15 @@ import { createStore, del, get, getMany, set, setMany } from "idb-keyval"
 import type { DeckId, EnergyRating, MixIntent, MixPace, Track } from "./types"
 import type { ManualReport } from "./feedback"
 import type { StudioLayout, ThemeId } from "./themes"
+import type { SpotifyTrack } from "./spotify"
+
+export type SpotifyPlaylistLink = {
+  /** Spotify playlist id, or "liked" for Liked Songs. */
+  id: string
+  importedAt: string
+  /** In Spotify order; trackId is the matching track here, if any. */
+  entries: (SpotifyTrack & { trackId: string | null })[]
+}
 
 export type LibraryDatabase = {
   version: 1
@@ -21,6 +30,8 @@ export type LibraryDatabase = {
     trackIds: string[]
     /** Smart crates: a library search rule (see library-query.ts). */
     query?: string
+    /** Playlists imported from Spotify: every entry and its local match. */
+    spotify?: SpotifyPlaylistLink
   }[]
   /** Tracks heard for at least 30 s, newest last (capped). */
   history: { trackId: string; at: string }[]

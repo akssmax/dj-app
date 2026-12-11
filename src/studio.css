@@ -2288,3 +2288,107 @@ html .mixer .controller-controls {
 .visual-output-pill svg {
   color: var(--primary);
 }
+
+/* Spotify playlist import */
+.spotify-dialog {
+  max-height: min(42rem, calc(100dvh - 2rem));
+  overflow-y: auto;
+}
+.spotify-step {
+  display: grid;
+  gap: 0.75rem;
+}
+.spotify-step code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.8em;
+  word-break: break-all;
+}
+.spotify-steps {
+  display: grid;
+  gap: 0.5rem;
+  padding-inline-start: 1.2rem;
+  list-style: decimal;
+}
+.spotify-steps a,
+.spotify-missing-links a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.spotify-client-form {
+  display: flex;
+  gap: 0.5rem;
+}
+.spotify-text-button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.spotify-error {
+  color: var(--destructive);
+}
+.spotify-playlists {
+  display: grid;
+  max-height: 22rem;
+  overflow-y: auto;
+  border-block: 1px solid var(--border);
+}
+.spotify-playlists li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.25rem;
+}
+.spotify-playlists li + li {
+  border-top: 1px solid var(--border);
+}
+.spotify-playlists li > div,
+.spotify-missing-list li > span:first-child {
+  display: grid;
+  min-width: 0;
+}
+.spotify-playlists strong,
+.spotify-missing-list li > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spotify-playlists small,
+.spotify-missing-list small {
+  color: var(--muted-foreground);
+}
+.spotify-missing {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.25rem;
+  font-size: 0.8rem;
+}
+.spotify-missing-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted-foreground);
+}
+.spotify-missing-list {
+  display: grid;
+  max-height: 14rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+.spotify-missing-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.35rem 0.6rem;
+}
+.spotify-missing-list li + li {
+  border-top: 1px solid var(--border);
+}
+.spotify-missing-links {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.6rem;
+}
