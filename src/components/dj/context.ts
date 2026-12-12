@@ -91,7 +91,7 @@ export type DJContextValue = {
   addToPlaylist: (playlistId: string, trackIds: string[]) => void
   /** Saves a Spotify playlist as a playlist of the matching tracks here. */
   importSpotifyPlaylist: (
-    source: { id: string; name: string },
+    source: { id: string; name: string; snapshotId?: string; url?: string },
     tracks: SpotifyTrack[]
   ) => { collectionId: string; matched: number; total: number } | null
   /** Looks for a Spotify playlist's missing tracks again; returns how many. */

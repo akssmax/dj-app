@@ -21,7 +21,6 @@ const track = (id: string, title: string, artist: string): Track => ({
 const entry = (title: string, artist: string): SpotifyTrack => ({
   title,
   artists: [artist],
-  album: "",
   durationMs: 200_000,
 })
 const playlist = [entry("Cola", "CamelPhat"), entry("Losing It", "FISHER")]

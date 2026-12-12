@@ -29,7 +29,7 @@ const linkedIds = (
  */
 export function applySpotifyImport(
   db: LibraryDatabase,
-  source: { id: string; name: string },
+  source: { id: string; name: string; snapshotId?: string; url?: string },
   tracks: SpotifyTrack[],
   now = new Date().toISOString(),
   newId: () => string = () => crypto.randomUUID()
@@ -45,7 +45,23 @@ export function applySpotifyImport(
     name: previous?.name ?? source.name,
     kind: "playlist",
     trackIds: linkedIds(entries, manualIds(previous)),
-    spotify: { id: source.id, importedAt: now, entries },
+    spotify: {
+      id: source.id,
+      importedAt: now,
+      snapshotId: source.snapshotId,
+      url: source.url,
+      // Keep only what matching and the missing list use.
+      entries: entries.map(
+        ({ title, artists, durationMs, isrc, url, trackId }) => ({
+          title,
+          artists,
+          durationMs,
+          isrc,
+          url,
+          trackId,
+        })
+      ),
+    },
   }
   return {
     db: {

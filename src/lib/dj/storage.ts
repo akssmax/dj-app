@@ -13,6 +13,10 @@ export type SpotifyPlaylistLink = {
   /** Spotify playlist id, or "liked" for Liked Songs. */
   id: string
   importedAt: string
+  /** Spotify's version of the playlist when imported; unchanged = same tracks. */
+  snapshotId?: string
+  /** The playlist on Spotify, for attribution and "Open in Spotify". */
+  url?: string
   /** In Spotify order; trackId is the matching track here, if any. */
   entries: (SpotifyTrack & { trackId: string | null })[]
 }

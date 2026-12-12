@@ -28,7 +28,12 @@ import type { LibraryDatabase } from "@/lib/dj/storage"
 import { Icon } from "./icons"
 import { useDJ } from "./provider"
 
-const LIKED = { id: "liked", name: "Liked Songs" }
+type Source = { id: string; name: string; snapshotId?: string; url?: string }
+const LIKED: Source = {
+  id: "liked",
+  name: "Liked Songs",
+  url: "https://open.spotify.com/collection/tracks",
+}
 
 /** Sidebar button, the import dialog, and the return from Spotify's login. */
 export function SpotifyImport() {
@@ -218,14 +223,21 @@ function SpotifyPlaylists({
   }, [])
   const imported = (id: string) =>
     database.collections.some((c) => c.spotify?.id === id)
-  const run = async (source: { id: string; name: string }) => {
+  const run = async (source: Source) => {
     setBusy(source.id)
     setError(null)
     try {
+      // An unchanged playlist (same snapshot) needs no new API calls: match
+      // the saved entries again instead, to stay within Spotify's quota.
+      const previous = database.collections.find(
+        (c) => c.spotify?.id === source.id
+      )?.spotify
       const tracks =
-        source.id === LIKED.id
-          ? await spotifyLikedTracks()
-          : await spotifyPlaylistTracks(source.id)
+        source.snapshotId && previous?.snapshotId === source.snapshotId
+          ? previous.entries.map(({ trackId: _, ...entry }) => entry)
+          : source.id === LIKED.id
+            ? await spotifyLikedTracks()
+            : await spotifyPlaylistTracks(source.id)
       const result = importSpotifyPlaylist(source, tracks)
       if (!result) throw new Error("Your library is still loading. Try again.")
       notify(
@@ -245,7 +257,7 @@ function SpotifyPlaylists({
       </p>
     )
   const rows: {
-    source: { id: string; name: string }
+    source: Source
     detail: string
     readable: boolean
   }[] = [
@@ -253,9 +265,16 @@ function SpotifyPlaylists({
     ...(loaded?.playlists ?? []).map((p) => {
       const readable = p.ownerId === loaded!.me.id || p.collaborative
       return {
-        source: { id: p.id, name: p.name },
+        source: {
+          id: p.id,
+          name: p.name,
+          snapshotId: p.snapshotId,
+          url: p.url,
+        },
         detail: [
-          p.total !== null ? `${p.total} tracks` : null,
+          p.total !== null
+            ? `${p.total} track${p.total === 1 ? "" : "s"}`
+            : null,
           readable
             ? null
             : `by ${p.owner} · only your own playlists can be imported`,
@@ -340,6 +359,16 @@ export function SpotifyMissing({
             ? `${total - missing.length} of ${total} Spotify tracks are on this device`
             : `All ${total} Spotify tracks are on this device`}
         </span>
+        {collection.spotify.url && (
+          <a
+            className="spotify-open"
+            href={collection.spotify.url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open in Spotify
+          </a>
+        )}
         {missing.length > 0 && (
           <>
             <Button

@@ -57,7 +57,10 @@ export const setSpotifyClientId = (clientId: string) =>
   write({ ...read(), clientId: clientId.trim(), token: undefined })
 
 export const spotifyConnected = () => !!read().token
-export const disconnectSpotify = () => write({ ...read(), token: undefined })
+export const disconnectSpotify = () => {
+  cache.clear()
+  write({ ...read(), token: undefined })
+}
 
 const base64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes))
@@ -203,29 +206,88 @@ async function accessToken(force = false) {
 
 export class SpotifyAuthError extends Error {
   constructor() {
-    super("Spotify login expired. Connect again.")
+    super("Your Spotify login expired. Connect again.")
   }
 }
-export class SpotifyAccessError extends Error {}
+/** Spotify refused the request (403) or has no such playlist (404). */
+export class SpotifyAccessError extends Error {
+  constructor(
+    message: string,
+    readonly status: 403 | 404
+  ) {
+    super(message)
+  }
+}
+/** The app's shared request quota is used up: stop calling Spotify. */
+export class SpotifyQuotaError extends Error {
+  constructor() {
+    super(
+      "This Spotify app has used up its request quota. Try again later; Cue won’t retry on its own."
+    )
+  }
+}
 
-async function api<T>(pathOrUrl: string, attempt = 0): Promise<T> {
+const FORBIDDEN =
+  "Spotify refused access (403). Usually your Spotify account isn’t added under User Management in the app’s dashboard, or the app’s owner doesn’t have Premium. If both are fine, disconnect and connect again."
+
+type ErrorBody = {
+  error?: { status?: number; message?: string; reason?: string } | string
+  reason?: string
+}
+const errorBody = (response: Response) =>
+  response.json().catch(() => ({})) as Promise<ErrorBody>
+const reasonOf = (body: ErrorBody) =>
+  (typeof body.error === "object" ? body.error.reason : undefined) ??
+  body.reason
+const messageOf = (body: ErrorBody) =>
+  typeof body.error === "object" ? body.error.message : body.error
+
+let quotaExceeded = false
+
+async function api<T>(
+  pathOrUrl: string,
+  retries = 0,
+  refreshed = false
+): Promise<T> {
+  if (quotaExceeded) throw new SpotifyQuotaError()
   const url = pathOrUrl.startsWith("http") ? pathOrUrl : `${API}${pathOrUrl}`
   const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${await accessToken(attempt > 0)}` },
+    headers: { Authorization: `Bearer ${await accessToken()}` },
   })
-  if (response.status === 401 && attempt === 0) return api(pathOrUrl, 1)
-  if (response.status === 429 && attempt < 4) {
-    const wait = Number(response.headers.get("Retry-After") ?? 2)
-    await new Promise((r) => setTimeout(r, Math.min(30, wait || 2) * 1000))
-    return api(pathOrUrl, attempt + 1)
+  if (response.ok) return (await response.json()) as T
+  const body = await errorBody(response)
+  if (response.status === 401) {
+    // Refresh once; a second 401 means the login is no longer valid.
+    if (!refreshed) {
+      await accessToken(true)
+      return api(pathOrUrl, retries, true)
+    }
+    disconnectSpotify()
+    throw new SpotifyAuthError()
   }
-  if (response.status === 403 || response.status === 404)
-    throw new SpotifyAccessError(
-      "Spotify only lists the tracks of playlists you own. Copy this playlist into your own Spotify library, then import the copy."
+  if (response.status === 429) {
+    if (reasonOf(body) === "QUOTA_EXCEEDED") {
+      quotaExceeded = true
+      throw new SpotifyQuotaError()
+    }
+    if (retries < 3) {
+      const wait = Number(response.headers.get("Retry-After")) || 2
+      await new Promise((r) => setTimeout(r, Math.min(30, wait) * 1000))
+      return api(pathOrUrl, retries + 1, refreshed)
+    }
+    throw new Error(
+      "Spotify is limiting requests right now. Try again in a minute."
     )
-  if (!response.ok)
-    throw new Error(`Spotify request failed (${response.status}).`)
-  return (await response.json()) as T
+  }
+  if (response.status === 403) throw new SpotifyAccessError(FORBIDDEN, 403)
+  if (response.status === 404)
+    throw new SpotifyAccessError(
+      messageOf(body) ?? "Spotify couldn’t find this.",
+      404
+    )
+  throw new Error(
+    `Spotify request failed (${response.status}${messageOf(body) ? `: ${messageOf(body)}` : ""}).`
+  )
 }
 
 type Page<T> = { items: T[]; next: string | null; total: number }
@@ -240,11 +302,24 @@ async function all<T>(first: string, max = 10_000) {
   return items
 }
 
-export type SpotifyUser = { id: string; name: string }
-export async function spotifyMe(): Promise<SpotifyUser> {
-  const me = await api<{ id: string; display_name: string | null }>("/me")
-  return { id: me.id, name: me.display_name ?? me.id }
+/** Keeps the profile and playlist list for a few minutes, to save quota. */
+const cache = new Map<string, { at: number; value: Promise<unknown> }>()
+function cached<T>(key: string, load: () => Promise<T>, ms = 5 * 60_000) {
+  const hit = cache.get(key)
+  if (hit && Date.now() - hit.at < ms) return hit.value as Promise<T>
+  const value = load()
+  value.catch(() => cache.delete(key))
+  cache.set(key, { at: Date.now(), value })
+  return value
 }
+export const clearSpotifyCache = () => cache.clear()
+
+export type SpotifyUser = { id: string; name: string }
+export const spotifyMe = () =>
+  cached("me", async (): Promise<SpotifyUser> => {
+    const me = await api<{ id: string; display_name: string | null }>("/me")
+    return { id: me.id, name: me.display_name ?? me.id }
+  })
 
 export type SpotifyPlaylist = {
   id: string
@@ -253,40 +328,44 @@ export type SpotifyPlaylist = {
   ownerId: string
   collaborative: boolean
   total: number | null
-  image: string | null
+  /** Changes whenever the playlist's tracks change. */
   snapshotId: string
+  url?: string
 }
 type RawPlaylist = {
   id: string
   name: string
   owner: { id: string; display_name?: string | null }
   collaborative: boolean
-  images: { url: string }[] | null
   snapshot_id: string
+  external_urls?: { spotify?: string }
   items?: { total: number }
   tracks?: { total: number }
 }
-export async function spotifyPlaylists(): Promise<SpotifyPlaylist[]> {
-  const raw = await all<RawPlaylist | null>("/me/playlists?limit=50")
-  return raw
-    .filter((p): p is RawPlaylist => !!p)
-    .map((p) => ({
-      id: p.id,
-      name: p.name,
-      owner: p.owner.display_name ?? p.owner.id,
-      ownerId: p.owner.id,
-      collaborative: p.collaborative,
-      total: (p.items ?? p.tracks)?.total ?? null,
-      image: p.images?.at(-1)?.url ?? null,
-      snapshotId: p.snapshot_id,
-    }))
-}
+export const spotifyPlaylists = () =>
+  cached("playlists", async (): Promise<SpotifyPlaylist[]> => {
+    const raw = await all<RawPlaylist | null>("/me/playlists?limit=50")
+    return raw
+      .filter((p): p is RawPlaylist => !!p)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        owner: p.owner.display_name ?? p.owner.id,
+        ownerId: p.owner.id,
+        collaborative: p.collaborative,
+        total: (p.items ?? p.tracks)?.total ?? null,
+        snapshotId: p.snapshot_id,
+        url: p.external_urls?.spotify,
+      }))
+  })
 
-/** One playlist entry: what the matcher and the missing list need. */
+/**
+ * One playlist entry: only what matching and the missing list need, since
+ * Spotify's terms allow keeping its content only as strictly necessary.
+ */
 export type SpotifyTrack = {
   title: string
   artists: string[]
-  album: string
   durationMs: number
   isrc?: string
   /** Link to the track on Spotify; absent for your own uploaded files. */
@@ -296,7 +375,6 @@ type RawTrack = {
   type?: string
   name: string
   artists?: { name: string }[]
-  album?: { name: string }
   duration_ms: number
   external_ids?: { isrc?: string }
   external_urls?: { spotify?: string }
@@ -307,7 +385,6 @@ const toTrack = (raw: RawTrack | null | undefined): SpotifyTrack | null =>
     ? {
         title: raw.name,
         artists: (raw.artists ?? []).map((a) => a.name).filter(Boolean),
-        album: raw.album?.name ?? "",
         durationMs: raw.duration_ms,
         isrc: raw.external_ids?.isrc?.toUpperCase() || undefined,
         url: raw.is_local ? undefined : raw.external_urls?.spotify,
@@ -322,7 +399,15 @@ export async function spotifyPlaylistTracks(id: string) {
     track?: RawTrack | null
   }>(
     `/playlists/${encodeURIComponent(id)}/items?limit=100&additional_types=track`
-  )
+  ).catch((error: unknown) => {
+    // Personal apps only get the tracks of your own playlists.
+    if (error instanceof SpotifyAccessError)
+      throw new SpotifyAccessError(
+        `${error.status === 404 ? "Spotify doesn’t share the tracks of its own playlists." : error.message} If this playlist isn’t yours, add its tracks to a playlist you own in Spotify and import that.`,
+        error.status
+      )
+    throw error
+  })
   return entries
     .map((e) => toTrack(e.item ?? e.track))
     .filter((t): t is SpotifyTrack => !!t)
