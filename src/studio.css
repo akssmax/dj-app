@@ -2424,3 +2424,15 @@ html .mixer .controller-controls {
   justify-content: center;
   gap: 0.5rem;
 }
+
+/* Playlist songs known only from Spotify's metadata. */
+.spotify-only-row td {
+  color: var(--muted-foreground);
+}
+.spotify-only-row .number-cell svg {
+  margin-left: 22px;
+  opacity: 0.7;
+}
+.spotify-only-row strong {
+  color: color-mix(in oklab, var(--foreground) 70%, transparent);
+}

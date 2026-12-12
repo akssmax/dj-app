@@ -116,3 +116,23 @@ export function rematchSpotifyPlaylist(
     },
   }
 }
+
+const fold = (text: string) =>
+  text.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase()
+
+/**
+ * Songs in an imported Spotify playlist with no audio file on this device,
+ * in playlist order, narrowed by a plain-text search.
+ */
+export function spotifyOnlyEntries(
+  collection: Collection,
+  onDevice: ReadonlySet<string>,
+  search = ""
+) {
+  const words = fold(search).split(/\s+/).filter(Boolean)
+  return (collection.spotify?.entries ?? []).filter((entry) => {
+    if (entry.trackId && onDevice.has(entry.trackId)) return false
+    const text = fold(`${entry.title} ${entry.artists.join(" ")}`)
+    return words.every((word) => text.includes(word))
+  })
+}
