@@ -69,6 +69,9 @@ export function SpotifyImport() {
 
 function SpotifyImportBody({ onDone }: { onDone: () => void }) {
   const [clientId, setClientId] = useState(spotifyClientId())
+  // The saved ID lives in localStorage; mirror it in state so saving or
+  // clearing it re-renders the dialog.
+  const [savedId, setSavedId] = useState(spotifyClientId())
   const [connected, setConnected] = useState(spotifyConnected())
   if (!spotifyAddressAllowed()) {
     const url = `http://127.0.0.1:${location.port || 80}${location.pathname}`
@@ -84,14 +87,14 @@ function SpotifyImportBody({ onDone }: { onDone: () => void }) {
       </div>
     )
   }
-  if (!spotifyClientId())
+  if (!savedId)
     return (
       <SpotifySetup
         clientId={clientId}
         onChange={setClientId}
         onSave={() => {
           setSpotifyClientId(clientId)
-          setClientId(spotifyClientId())
+          setSavedId(spotifyClientId())
         }}
       />
     )
@@ -111,7 +114,7 @@ function SpotifyImportBody({ onDone }: { onDone: () => void }) {
                 className="spotify-text-button"
                 onClick={() => {
                   setSpotifyClientId("")
-                  setClientId("")
+                  setSavedId("")
                 }}
               >
                 Change Client ID
