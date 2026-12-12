@@ -26,6 +26,8 @@ export type Track = {
   energy: number | null
   color: string
   source: "demo" | "local"
+  /** The recording's ISRC from the file tags, used to match playlists. */
+  isrc?: string
   /** Attribution for bundled tracks, shown in Track credits. */
   credit?: {
     url: string

@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Icon } from "./icons"
 import { useDJ } from "./provider"
+import { SpotifyImport } from "./spotify-import"
 
 export function FolderBrowser() {
   const {
@@ -154,9 +155,8 @@ export function FolderBrowser() {
             <span>{c.name}</span>
           </Button>
         ))}
-      {database.collections.some((c) => c.kind === "playlist") && (
-        <p className="folder-browser-label">PLAYLISTS</p>
-      )}
+      <p className="folder-browser-label">PLAYLISTS</p>
+      <SpotifyImport />
       {database.collections
         .filter(
           (c) =>
@@ -190,7 +190,7 @@ export function FolderBrowser() {
             }
             onClick={() => setLibraryTab(`collection:${c.id}`)}
           >
-            <Icon name="music" size={15} />
+            <Icon name={c.spotify ? "spotify" : "music"} size={15} />
             <span>{c.name}</span>
             <small>{c.trackIds.length}</small>
           </Button>

@@ -228,6 +228,7 @@ export async function scanMusicFolder(folder: LinkedFolder, previous: Track[]) {
         url: "",
         duration: metadata?.format.duration ?? 0,
         bpm: metadata?.common.bpm ?? null,
+        isrc: metadata?.common.isrc?.[0]?.toUpperCase(),
         key: null,
         camelot: null,
         energy: null,

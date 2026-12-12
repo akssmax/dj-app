@@ -65,6 +65,16 @@ pnpm bench:analysis   # beat, key and section accuracy bench, see docs/ANALYSIS_
 pnpm build
 ```
 
+## Spotify playlist import (optional)
+
+Cue can import your Spotify playlists and Liked Songs and match each track to the music on your device (by ISRC, then by title, artist and mix). Tracks you don't have are listed with links to find them. Cue never plays Spotify audio.
+
+1. Create an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with **Web API** selected.
+2. Add the redirect URI `http://127.0.0.1:3000/app` (Spotify rejects `localhost`, so open Cue at `127.0.0.1`), plus `https://<your-domain>/app` for a deployment.
+3. Either set `VITE_SPOTIFY_CLIENT_ID` in `.env.local`, or paste the Client ID in Cue's **Import from Spotify** dialog.
+
+Apps in Spotify's free tier need a Premium owner and allow the owner plus 5 users added under User Management. Spotify only lists the tracks of playlists you own, so copy someone else's playlist into your library first.
+
 ## Deploy
 
 Cue is a [TanStack Start](https://tanstack.com/start) app with server rendering, deployed on Vercel. `vercel.json` selects the TanStack Start framework, and the Nitro plugin builds Vercel's output. Import the repository with the root directory `.` and no build overrides.

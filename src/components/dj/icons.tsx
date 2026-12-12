@@ -37,6 +37,7 @@ import {
   MaximizeScreenIcon,
   MinimizeScreenIcon,
   Target02Icon,
+  SpotifyIcon,
 } from "@hugeicons/core-free-icons"
 
 export const icons = {
@@ -77,6 +78,7 @@ export const icons = {
   plug: PlugIcon,
   minimize: MinimizeScreenIcon,
   target: Target02Icon,
+  spotify: SpotifyIcon,
 }
 export function Icon({
   name,
