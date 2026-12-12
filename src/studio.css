@@ -2367,8 +2367,30 @@ html .mixer .controller-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
   color: var(--muted-foreground);
+}
+.spotify-missing-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.spotify-missing-summary > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spotify-missing-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+.spotify-missing-actions .spotify-open {
+  margin-inline-end: 0.25rem;
 }
 .spotify-missing-list {
   display: grid;
@@ -2395,4 +2417,10 @@ html .mixer .controller-controls {
 .spotify-open {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.library-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
 }

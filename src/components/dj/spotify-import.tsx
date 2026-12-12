@@ -244,7 +244,7 @@ function SpotifyPlaylists({
       const result = importSpotifyPlaylist(source, tracks)
       if (!result) throw new Error("Your library is still loading. Try again.")
       notify(
-        `${source.name}: ${result.matched} of ${result.total} tracks found on this device.`
+        `${source.name}: ${result.matched.toLocaleString()} of ${result.total.toLocaleString()} tracks found on this device.`
       )
       onDone()
     } catch (e) {
@@ -356,49 +356,56 @@ export function SpotifyMissing({
   return (
     <div className="spotify-missing">
       <div className="spotify-missing-head">
-        <Icon name="spotify" size={15} />
-        <span>
-          {missing.length
-            ? `${total - missing.length} of ${total} Spotify tracks are on this device`
-            : `All ${total} Spotify tracks are on this device`}
+        <span className="spotify-missing-summary">
+          <Icon name="spotify" size={15} />
+          <span>
+            {missing.length
+              ? `${(total - missing.length).toLocaleString()} of ${total.toLocaleString()} Spotify tracks on this device`
+              : `All ${total.toLocaleString()} Spotify tracks on this device`}
+          </span>
         </span>
-        {collection.spotify.url && (
-          <a
-            className="spotify-open"
-            href={collection.spotify.url}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Open in Spotify
-          </a>
-        )}
-        {missing.length > 0 && (
-          <>
-            <Button
-              size="xs"
-              variant="ghost"
-              aria-expanded={open}
-              onClick={() => setOpen(!open)}
+        {/* One group, so the actions wrap together instead of one by one. */}
+        <span className="spotify-missing-actions">
+          {collection.spotify.url && (
+            <a
+              className="spotify-open"
+              href={collection.spotify.url}
+              target="_blank"
+              rel="noreferrer"
             >
-              {open ? "Hide missing" : `Show ${missing.length} missing`}
-            </Button>
-            <Button
-              size="xs"
-              variant="ghost"
-              title="Look for the missing tracks again after adding music"
-              onClick={() => {
-                const found = rematchSpotifyPlaylist(collection.id)
-                notify(
-                  found
-                    ? `Found ${found} more track${found === 1 ? "" : "s"}.`
-                    : "No new matches. Add the files to Cue, then look again."
-                )
-              }}
-            >
-              Look again
-            </Button>
-          </>
-        )}
+              Open in Spotify
+            </a>
+          )}
+          {missing.length > 0 && (
+            <>
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+              >
+                {open
+                  ? "Hide missing"
+                  : `Show ${missing.length.toLocaleString()} missing`}
+              </Button>
+              <Button
+                size="xs"
+                variant="ghost"
+                title="Look for the missing tracks again after adding music"
+                onClick={() => {
+                  const found = rematchSpotifyPlaylist(collection.id)
+                  notify(
+                    found
+                      ? `Found ${found} more track${found === 1 ? "" : "s"}.`
+                      : "No new matches. Add the files to Cue, then look again."
+                  )
+                }}
+              >
+                Look again
+              </Button>
+            </>
+          )}
+        </span>
       </div>
       {open && (
         <ul className="spotify-missing-list">
