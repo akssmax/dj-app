@@ -371,6 +371,10 @@ export function Library() {
       node.scrollTop = top + LIBRARY_ROW_HEIGHT - node.clientHeight
   }, [selectedTrack, filtered])
   const tab = libraryTab
+  // An imported Spotify playlist, when one is open.
+  const spotifyCollection = database.collections.find(
+    (c) => `collection:${c.id}` === libraryTab && c.spotify
+  )
   const selectedFolder = database.linkedFolders.find(
     (folder) =>
       libraryTab === `collection:${folder.id}` ||
@@ -505,14 +509,12 @@ export function Library() {
               </div>
             )}
           </div>
-          {(() => {
-            const collection = database.collections.find(
-              (c) => `collection:${c.id}` === libraryTab && c.spotify
-            )
-            return collection ? (
-              <SpotifyMissing key={collection.id} collection={collection} />
-            ) : null
-          })()}
+          {spotifyCollection && (
+            <SpotifyMissing
+              key={spotifyCollection.id}
+              collection={spotifyCollection}
+            />
+          )}
           {libraryAnalysis.activeId && (
             <div className="library-analysis-status" role="status">
               <span>
@@ -785,7 +787,33 @@ export function Library() {
                 )}
               </TableBody>
             </Table>
-            {!filtered.length && (
+            {!filtered.length && spotifyCollection && !search && (
+              <div className="library-empty">
+                <Icon name="spotify" size={28} />
+                <h3>None of these songs are on this device yet</h3>
+                <p>
+                  Cue mixes the audio files on your computer, not Spotify
+                  streams.{" "}
+                  {folderLinkSupported
+                    ? "Connect the folder with your music, or add files, then click Look again."
+                    : "Add your music files, or open Cue in desktop Chrome or Edge to connect a music folder. Then click Look again."}
+                </p>
+                <div className="library-empty-actions">
+                  {folderLinkSupported && (
+                    <Button
+                      size="sm"
+                      disabled={!ready || scanningFolder !== null}
+                      onClick={() => void linkMusicFolder()}
+                    >
+                      <Icon name="usb" size={15} />
+                      Connect folder
+                    </Button>
+                  )}
+                  <ImportButton />
+                </div>
+              </div>
+            )}
+            {!filtered.length && !(spotifyCollection && !search) && (
               <div className="library-empty">
                 <Icon name={tab === "local" ? "folder" : "music"} size={28} />
                 <h3>
