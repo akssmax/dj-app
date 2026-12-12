@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest"
-import {
-  applySpotifyImport,
-  rematchSpotifyPlaylist,
-  spotifyOnlyEntries,
-} from "./spotify-playlist"
+import { applySpotifyImport, rematchSpotifyPlaylist } from "./spotify-playlist"
 import { defaultDatabase } from "./storage"
 import type { SpotifyTrack } from "./spotify"
 import type { Track } from "./types"
@@ -111,27 +107,5 @@ describe("Spotify playlist import", () => {
     const result = rematchSpotifyPlaylist(withMore, "c1")
     expect(result.found).toBe(1)
     expect(result.db.collections[0].trackIds).toEqual(["cola", "fisher"])
-  })
-
-  it("lists the songs that are only on Spotify, narrowed by search", () => {
-    const imported = applySpotifyImport(
-      db,
-      { id: "p1", name: "Peak" },
-      [...playlist, entry("Mañana", "Seedhe Maut")],
-      "t",
-      () => "c1"
-    )
-    const collection = imported.db.collections[0]
-    const onDevice = new Set(["cola"])
-    expect(
-      spotifyOnlyEntries(collection, onDevice).map((e) => e.title)
-    ).toEqual(["Losing It", "Mañana"])
-    expect(
-      spotifyOnlyEntries(collection, onDevice, "manana seedhe").map(
-        (e) => e.title
-      )
-    ).toEqual(["Mañana"])
-    // A matched file that was later removed counts as Spotify-only again.
-    expect(spotifyOnlyEntries(collection, new Set())).toHaveLength(3)
   })
 })

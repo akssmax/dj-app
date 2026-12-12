@@ -4,7 +4,7 @@ import {
   LIBRARY_HEADER_HEIGHT,
   LIBRARY_ROW_HEIGHT,
 } from "@/lib/dj/library-window"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
@@ -55,7 +55,6 @@ import {
   setlistText,
 } from "@/lib/dj/library-query"
 import { libraryAnalyzable } from "@/lib/dj/library-analysis"
-import { spotifyOnlyEntries } from "@/lib/dj/spotify-playlist"
 import { readLinkedFile } from "@/lib/dj/linked-files"
 
 export function ImportButton({
@@ -341,31 +340,10 @@ export function Library() {
     mixableOnly,
     fitFor,
   ])
-  // An imported Spotify playlist, when one is open.
-  const spotifyCollection = database.collections.find(
-    (c) => `collection:${c.id}` === libraryTab && c.spotify
-  )
-  // Its songs with no file here are listed from Spotify's metadata after the
-  // playable tracks. Filters that need audio analysis hide them.
-  const spotifyRows = useMemo(
-    () =>
-      !spotifyCollection ||
-      genre !== "all" ||
-      mixableOnly ||
-      hasQueryFields(parseLibraryQuery(search))
-        ? []
-        : spotifyOnlyEntries(
-            spotifyCollection,
-            new Set(tracks.map((track) => track.id)),
-            search
-          ),
-    [spotifyCollection, genre, mixableOnly, search, tracks]
-  )
-  const rowCount = filtered.length + spotifyRows.length
   const viewport = useRef<HTMLDivElement>(null)
   const [scrollTop, setScrollTop] = useState(0)
   const [viewportHeight, setViewportHeight] = useState(480)
-  const range = libraryWindow(rowCount, scrollTop, viewportHeight)
+  const range = libraryWindow(filtered.length, scrollTop, viewportHeight)
   useEffect(() => {
     const node = viewport.current
     if (!node) return
@@ -393,6 +371,10 @@ export function Library() {
       node.scrollTop = top + LIBRARY_ROW_HEIGHT - node.clientHeight
   }, [selectedTrack, filtered])
   const tab = libraryTab
+  // An imported Spotify playlist, when one is open.
+  const spotifyCollection = database.collections.find(
+    (c) => `collection:${c.id}` === libraryTab && c.spotify
+  )
   const selectedFolder = database.linkedFolders.find(
     (folder) =>
       libraryTab === `collection:${folder.id}` ||
@@ -497,9 +479,7 @@ export function Library() {
             <div>
               <h3>{scopeLabel}</h3>
               <span className="muted">
-                {spotifyCollection
-                  ? `${filtered.length.toLocaleString()} on this device · ${spotifyRows.length.toLocaleString()} only on Spotify`
-                  : `${filtered.length} tracks`}
+                {filtered.length} tracks
                 {selectedFolder ? ` · ${analyzedCount} analyzed` : ""}
                 {unavailableCount ? ` · ${unavailableCount} unavailable` : ""}
               </span>
@@ -682,7 +662,7 @@ export function Library() {
           )}
           <div className="track-table-panel">
             <Table
-              aria-rowcount={rowCount + 1}
+              aria-rowcount={filtered.length + 1}
               containerProps={{
                 ref: viewport,
                 className: "library-table-viewport",
@@ -800,22 +780,6 @@ export function Library() {
                     togglePreview={preview.toggle}
                   />
                 ))}
-                {spotifyRows
-                  .slice(
-                    Math.max(0, range.start - filtered.length),
-                    Math.max(0, range.end - filtered.length)
-                  )
-                  .map((entry, offset) => {
-                    const index =
-                      Math.max(filtered.length, range.start) + offset
-                    return (
-                      <SpotifyOnlyRow
-                        key={`${entry.url ?? entry.title}-${index}`}
-                        entry={entry}
-                        index={index}
-                      />
-                    )
-                  })}
                 {range.after > 0 && (
                   <tr aria-hidden="true" className="library-spacer">
                     <td colSpan={10} style={{ height: range.after }} />
@@ -823,7 +787,7 @@ export function Library() {
                 )}
               </TableBody>
             </Table>
-            {!rowCount && spotifyCollection && !search && (
+            {!filtered.length && spotifyCollection && !search && (
               <div className="library-empty">
                 <Icon name="spotify" size={28} />
                 <h3>None of these songs are on this device yet</h3>
@@ -849,7 +813,7 @@ export function Library() {
                 </div>
               </div>
             )}
-            {!rowCount && !(spotifyCollection && !search) && (
+            {!filtered.length && !(spotifyCollection && !search) && (
               <div className="library-empty">
                 <Icon name={tab === "local" ? "folder" : "music"} size={28} />
                 <h3>
@@ -1201,79 +1165,6 @@ const LibraryTrackRow = memo(function TrackRowView({
           })}
         </div>
       </TableCell>
-    </TableRow>
-  )
-})
-
-/** A playlist song known only from Spotify's metadata; it has no audio here. */
-type SpotifyOnlyEntry = ReturnType<typeof spotifyOnlyEntries>[number]
-
-const SpotifyOnlyRow = memo(function SpotifyOnlyRowView({
-  entry,
-  index,
-}: {
-  entry: SpotifyOnlyEntry
-  index: number
-}) {
-  const artist = entry.artists.join(", ")
-  const why = "Only on Spotify. Add the audio file to load it."
-  return (
-    <TableRow aria-rowindex={index + 2} className="spotify-only-row">
-      <TableCell className="number-cell" title={why}>
-        <Icon name="spotify" size={14} />
-      </TableCell>
-      <TableCell className="track-name-cell">
-        <div className="library-track">
-          <div>
-            <strong title={entry.title}>{entry.title}</strong>
-            <span>{artist}</span>
-          </div>
-        </div>
-      </TableCell>
-      <TableCell className="load-cell">
-        <div className="load-buttons" title={why}>
-          <Button
-            size="icon-xs"
-            variant="outline"
-            disabled
-            aria-label={`Load ${entry.title} to deck A. ${why}`}
-          >
-            A
-          </Button>
-          <Button
-            size="icon-xs"
-            variant="outline"
-            disabled
-            aria-label={`Load ${entry.title} to deck B. ${why}`}
-          >
-            B
-          </Button>
-        </div>
-      </TableCell>
-      <TableCell className="bpm-cell mono muted">—</TableCell>
-      <TableCell className="key-cell muted">—</TableCell>
-      <TableCell className="waveform-cell muted">—</TableCell>
-      <TableCell className="genre-cell muted" />
-      <TableCell className="time-cell mono muted">
-        {formatTime(entry.durationMs / 1000)}
-      </TableCell>
-      <TableCell className="actions-cell">
-        {entry.url && (
-          <div className="track-actions">
-            <a
-              className={buttonVariants({ size: "icon-xs", variant: "ghost" })}
-              href={entry.url}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={`Open ${entry.title} in Spotify`}
-              title="Open in Spotify"
-            >
-              <Icon name="spotify" size={14} />
-            </a>
-          </div>
-        )}
-      </TableCell>
-      <TableCell className="energy-cell" />
     </TableRow>
   )
 })
